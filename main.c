@@ -152,11 +152,11 @@ void Timer1Init(void)
 void Timer2Init(void)
 {
     SysCtlPeripheralEnable(SYSCTL_PERIPH_TIMER2);
-    SysCtlPeripheralEnable(SYSCTL_PERIPH_GPIOF);
-    while(!SysCtlPeripheralReady(SYSCTL_PERIPH_GPIOF)) { }
-    GPIOPinConfigure(GPIO_PF4_T2CCP0);
-    GPIOPinTypeTimer(GPIO_PORTF_BASE, GPIO_PIN_4);
-    GPIOPadConfigSet(GPIO_PORTF_BASE, GPIO_PIN_4, GPIO_STRENGTH_2MA, GPIO_PIN_TYPE_STD_WPU);
+    SysCtlPeripheralEnable(SYSCTL_PERIPH_GPIOM);
+    while(!SysCtlPeripheralReady(SYSCTL_PERIPH_GPIOM)) { }
+    GPIOPinConfigure(GPIO_PM0_T2CCP0);
+    GPIOPinTypeTimer(GPIO_PORTM_BASE, GPIO_PIN_0);
+    GPIOPadConfigSet(GPIO_PORTM_BASE, GPIO_PIN_0, GPIO_STRENGTH_2MA, GPIO_PIN_TYPE_STD_WPU);
     TimerConfigure(TIMER2_BASE, TIMER_CFG_A_CAP_TIME_UP);
     TimerControlEvent(TIMER2_BASE, TIMER_A, TIMER_EVENT_BOTH_EDGES);
     TimerLoadSet(TIMER2_BASE, TIMER_A, 0x0000);
