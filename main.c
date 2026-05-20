@@ -218,7 +218,6 @@ static void UIKeyEventScan(void)
     key_prev = key_code;
 }
 
-
 void SysTick_Handler(void)
 {
     if (++clock100ms >= V_T100ms) { clock100ms_flag = 1; clock100ms = 0; }
