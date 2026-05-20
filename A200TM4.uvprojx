@@ -414,6 +414,11 @@
               <FileType>1</FileType>
               <FilePath>.\LM75BD.c</FilePath>
             </File>
+            <File>
+              <FileName>uifunction.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\uifunction.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
