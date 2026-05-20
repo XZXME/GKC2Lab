@@ -17,8 +17,7 @@ extern uint8_t NOKEY_clock10s_flag;
 extern uint8_t NOKEY_clock5s_flag;      // 原工程中实际作为2s提示页返回标志使用
 extern uint16_t clock2s;
 extern uint16_t clock10s;
-extern uint32_t g_ui32ADC0Voltage;      // 0.01V
-extern uint16_t g_ui16Temperature;      // 0.1 C
+extern uint32_t g_ui32MeasuredFreq;     // Hz
 extern uint32_t g_FM_freq;              // xxx.x MHz, e.g. 996 means 99.6MHz
 extern char g_FM_ATCmd[30];
 void UARTStringPut(uint32_t ui32Base, const char *cMessage);
@@ -32,13 +31,11 @@ struct struct_act *act[4];
 
 unsigned int ui_state = 0;
 
-unsigned char voltageDisplay[7] = "0.000V";
 unsigned char tempDisplay[6] = " 00.0";
 
-unsigned char a0_s0[] = "\xb5\xe7\xd1\xb9:";       // 电压:
-unsigned char a0_s1[] = "\xce\xc2\xb6\xc8:";       // 温度:
-unsigned char a0_s2[] = "\xa1\xe6";                 // ℃
-unsigned char a0_s3[] = "\xc9\xe8\xd6\xc3";        // 设置
+unsigned char a0_s0[] = "\xce\xc2\xb6\xc8:";       // 温度:
+unsigned char a0_s1[] = "\xa1\xe6";                 // ℃
+unsigned char a0_s2[] = "\xc9\xe8\xd6\xc3";        // 设置
 
 unsigned char a1_s0[] = "\xd4\xd8\xc6\xb5:";       // 载频:
 unsigned char a1_s1[] = "0";
@@ -97,23 +94,19 @@ static void load_committed_freq_to_temp(void)
 
 void ui_refresh_home_values(void)
 {
-    uint32_t v = g_ui32ADC0Voltage;
-    uint16_t t = g_ui16Temperature;
+    uint32_t f = g_ui32MeasuredFreq;
+    uint32_t t = 0;
 
-    voltageDisplay[0] = (v / 1000) % 10 + '0';
-    voltageDisplay[2] = (v / 100) % 10 + '0';
-    voltageDisplay[3] = (v / 10) % 10 + '0';
-    voltageDisplay[4] = v % 10 + '0';
+    if (f >= 300) t = ((f - 300) * 100 + 462) / 925;   // 四舍五入到0.1℃
 
     tempDisplay[0] = ' ';
-    tempDisplay[1] = t / 100 + '0';
+    tempDisplay[1] = (t / 100) % 10 + '0';
     tempDisplay[2] = (t / 10) % 10 + '0';
     tempDisplay[4] = t % 10 + '0';
 
     // 只允许首页自动刷新实时数据，避免在菜单/提示页中把屏幕刷乱。
     if (ui_state == 0) {
-        display_GB2312_string(1, (7-1)*8+1, voltageDisplay, 0);
-        display_GB2312_string(3, (7-1)*8+1, tempDisplay, 0);
+        display_GB2312_string(1, (7-1)*8+1, tempDisplay, 0);
     }
 }
 
@@ -189,7 +182,7 @@ static void ui_goto(unsigned int new_state)
             ui_refresh_home_values();
             break;
         case 1:
-            act[0]->inverse[5] = 1;
+            act[0]->inverse[3] = 1;
             ui_state = 1;
             display_ui_act(0);
             break;
@@ -295,13 +288,11 @@ void initial_act(void)
         }
     }
 
-    a[0].num = 6;
-    a[0].str[0]=a0_s0;        a[0].x[0]=1; a[0].y[0]=1;  a[0].inverse[0]=0;
-    a[0].str[1]=voltageDisplay;a[0].x[1]=1; a[0].y[1]=7;  a[0].inverse[1]=0;
-    a[0].str[2]=a0_s1;        a[0].x[2]=3; a[0].y[2]=1;  a[0].inverse[2]=0;
-    a[0].str[3]=tempDisplay;   a[0].x[3]=3; a[0].y[3]=7;  a[0].inverse[3]=0;
-    a[0].str[4]=a0_s2;        a[0].x[4]=3; a[0].y[4]=12; a[0].inverse[4]=0;
-    a[0].str[5]=a0_s3;        a[0].x[5]=7; a[0].y[5]=7;  a[0].inverse[5]=0;
+    a[0].num = 4;
+    a[0].str[0]=a0_s0;      a[0].x[0]=1; a[0].y[0]=1;  a[0].inverse[0]=0;
+    a[0].str[1]=tempDisplay; a[0].x[1]=1; a[0].y[1]=7;  a[0].inverse[1]=0;
+    a[0].str[2]=a0_s1;      a[0].x[2]=1; a[0].y[2]=12; a[0].inverse[2]=0;
+    a[0].str[3]=a0_s2;      a[0].x[3]=7; a[0].y[3]=7;  a[0].inverse[3]=0;
     act[0] = &a[0];
 
     a[1].num = 9;
@@ -330,7 +321,7 @@ void ui_state_proc(unsigned int state)
 
     switch (state) {
         case 0:
-            if (ev != KEY_NONE) ui_enter_home_select(5, 1);
+            if (ev != KEY_NONE) ui_enter_home_select(3, 1);
             break;
 
         case 1:
