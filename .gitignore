@@ -1,0 +1,30 @@
+# Build outputs
+Listings/
+Objects/
+
+# Compiler intermediates
+*.o
+*.d
+*.crf
+*.dep
+*.hex
+*.map
+*.axf
+*.bin
+
+# IDE files
+*.uvguix.*
+*.uvoptx
+EventRecorderStub.scvd
+
+# Archives
+*.zip
+*.rar
+*.7z
+
+# Personal config
+.claude/
+
+# OS
+Thumbs.db
+.DS_Store
