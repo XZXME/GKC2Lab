@@ -29,6 +29,4 @@ EventRecorderStub.scvd
 Thumbs.db
 .DS_Store
 
-# Config
-.claude/
 CLAUDE.md

@@ -20,8 +20,9 @@ Embedded C project for the TI TM4C1294NCPDT (Cortex-M4) microcontroller. Univers
 **No RTOS.** Single main-loop polling model described in `main.c:91-116`.
 
 **Peripherals and pin assignments:**
+
 | Peripheral | Pins | Purpose |
-|---|---|---|
+| --- | --- | --- |
 | Timer0-A (capture) | PL4 | Measure incoming frequency pulses |
 | Timer1-A (periodic, 1Hz) | internal | Triggers frequency readout in ISR |
 | UART4 | PA2(RX), PA3(TX) | FM module AT commands at 38400 baud |
@@ -35,8 +36,9 @@ Embedded C project for the TI TM4C1294NCPDT (Cortex-M4) microcontroller. Univers
 **Pin headers used:** PK4, PK5, PM0 (TM1638), PB4, PB5, PE4, PK0, PK1, PK2, PC4, PC5, PC6 (LCD), PL4 (frequency input), PE1 (ADC), PG0 (PWM), PA2, PA3 (UART4), PF1 (test pin).
 
 **Key application sources (project root):**
+
 | File | Role |
-|---|---|
+| --- | --- |
 | `main.c` | Entry point, `DevicesInit()`, `SysTick_Handler`, `TIMER1A_Handler`, main loop |
 | `uifunction.c` | UI state machine (4 pages, key navigation, frequency editing, FM AT command dispatch) |
 | `tm1638.c` | Bit-banged TM1638 LED+keyboard driver |
@@ -46,6 +48,7 @@ Embedded C project for the TI TM4C1294NCPDT (Cortex-M4) microcontroller. Univers
 | `LM75BD.c` | LM75B I2C temperature sensor driver |
 
 **UI state machine (`uifunction.c`):**
+
 - State 0: Home (temperature from frequency, "settings" entry)
 - State 1: Settings selected (ENTER → freq edit; 10s timeout → home)
 - States 101-108: Frequency digit editing (hundreds/tens/ones/tenths + cancel/confirm)
