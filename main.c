@@ -35,6 +35,7 @@ volatile uint32_t g_ui32SysClock;
 volatile uint32_t g_FM_freq = 996;
 volatile char g_FM_ATCmd[30] = "AT+FRE=996\r\n";
 volatile uint32_t g_ui32MeasuredFreq = 0;
+volatile uint32_t g_ui32PulseWidth20ms = 0;
 
 volatile uint8_t g_ui8INTStatus = 0;
 volatile uint32_t g_ui32TPreCount = 0;
@@ -56,6 +57,7 @@ void GPIOInit(void);
 void SysTickInit(void);
 void Timer0Init(void);
 void Timer1Init(void);
+void Timer2Init(void);
 void UART4Init(void);
 void DevicesInit(void);
 void UARTStringPut(uint32_t ui32Base, const char *cMessage);
@@ -87,6 +89,7 @@ int main(void)
 
     TimerEnable(TIMER0_BASE, TIMER_A);
     TimerEnable(TIMER1_BASE, TIMER_A);
+    TimerEnable(TIMER2_BASE, TIMER_A);
 
     while (1) {
         if (g_ui8INTStatus) {
@@ -146,6 +149,21 @@ void Timer1Init(void)
     IntEnable(INT_TIMER1A);
 }
 
+void Timer2Init(void)
+{
+    SysCtlPeripheralEnable(SYSCTL_PERIPH_TIMER2);
+    SysCtlPeripheralEnable(SYSCTL_PERIPH_GPIOF);
+    while(!SysCtlPeripheralReady(SYSCTL_PERIPH_GPIOF)) { }
+    GPIOPinConfigure(GPIO_PF4_T2CCP0);
+    GPIOPinTypeTimer(GPIO_PORTF_BASE, GPIO_PIN_4);
+    GPIOPadConfigSet(GPIO_PORTF_BASE, GPIO_PIN_4, GPIO_STRENGTH_2MA, GPIO_PIN_TYPE_STD_WPU);
+    TimerConfigure(TIMER2_BASE, TIMER_CFG_A_CAP_TIME_UP);
+    TimerControlEvent(TIMER2_BASE, TIMER_A, TIMER_EVENT_BOTH_EDGES);
+    TimerLoadSet(TIMER2_BASE, TIMER_A, 0x0000);
+    TimerIntEnable(TIMER2_BASE, TIMER_CAPA_EVENT);
+    IntEnable(INT_TIMER2A);
+}
+
 void SysTickInit(void)
 {
     SysTickPeriodSet(g_ui32SysClock / SYSTICK_FREQUENCY);
@@ -180,6 +198,7 @@ void DevicesInit(void)
     GPIOInit();
     Timer0Init();
     Timer1Init();
+    Timer2Init();
     UART4Init();
     SysTickInit();
     IntMasterEnable();
@@ -242,4 +261,10 @@ void TIMER1A_Handler(void)
     g_ui32TPreCount = g_ui32TCurCount;
     g_ui32TCurCount = TimerValueGet(TIMER0_BASE, TIMER_A);
     g_ui8INTStatus = 1;
+}
+
+void TIMER2A_Handler(void)
+{
+    TimerIntClear(TIMER2_BASE, TIMER_CAPA_EVENT);
+    g_ui32PulseWidth20ms = (uint32_t)(TimerValueGet64(TIMER2_BASE) / 400000);
 }
