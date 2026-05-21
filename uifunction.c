@@ -20,7 +20,8 @@ extern uint16_t clock10s;
 extern uint32_t g_ui32MeasuredFreq;     // Hz
 extern uint32_t g_FM_freq;              // xxx.x MHz, e.g. 996 means 99.6MHz
 extern char g_FM_ATCmd[30];
-void UARTStringPut(uint32_t ui32Base, const char *cMessage);
+extern void make_fm_cmd(uint32_t f);
+extern void UARTStringPut(uint32_t ui32Base, const char *cMessage);
 
 struct struct_act {
     unsigned char num;
@@ -244,27 +245,6 @@ static void change_digit(int *d, unsigned char *s, int delta, unsigned int keep_
     idx = ui_freq_state_to_idx(keep_state);
     ui_draw_item(1, idx);
     ui_state = keep_state;
-}
-
-static void make_fm_cmd(uint32_t f)
-{
-    // f为xxx.xMHz的10倍值，如996表示99.6MHz；模块命令使用3位数字。
-	uint8_t i = 0;
-    g_FM_ATCmd[i++] = 'A';
-    g_FM_ATCmd[i++] = 'T';
-    g_FM_ATCmd[i++] = '+';
-    g_FM_ATCmd[i++] = 'F';
-    g_FM_ATCmd[i++] = 'R';
-    g_FM_ATCmd[i++] = 'E';
-    g_FM_ATCmd[i++] = '=';
-	if (f>999) 
-		g_FM_ATCmd[i++] = (f / 1000) % 10 + '0';
-    g_FM_ATCmd[i++] = (f / 100) % 10 + '0';
-    g_FM_ATCmd[i++] = (f / 10) % 10 + '0';
-    g_FM_ATCmd[i++] = f % 10 + '0';
-    g_FM_ATCmd[i++] = '\r';
-    g_FM_ATCmd[i++] = '\n';
-    g_FM_ATCmd[i++] = '\0';
 }
 
 void initial_act(void)

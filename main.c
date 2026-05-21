@@ -81,6 +81,7 @@ void INCREASE_detect(void);
 void DECREASE_detect(void);
 void display_ui_act(unsigned int i);
 void ui_refresh_home_values(void);
+void make_fm_cmd(uint32_t f);
 
 int main(void)
 {
@@ -281,6 +282,27 @@ static void UIKeyEventScan(void)
     }
 
     key_prev = key_code;
+}
+
+void make_fm_cmd(uint32_t f)
+{
+    // f为xxx.xMHz的10倍值，如996表示99.6MHz；模块命令使用3位数字。
+	uint8_t i = 0;
+    g_FM_ATCmd[i++] = 'A';
+    g_FM_ATCmd[i++] = 'T';
+    g_FM_ATCmd[i++] = '+';
+    g_FM_ATCmd[i++] = 'F';
+    g_FM_ATCmd[i++] = 'R';
+    g_FM_ATCmd[i++] = 'E';
+    g_FM_ATCmd[i++] = '=';
+	if (f>999) 
+		g_FM_ATCmd[i++] = (f / 1000) % 10 + '0';
+    g_FM_ATCmd[i++] = (f / 100) % 10 + '0';
+    g_FM_ATCmd[i++] = (f / 10) % 10 + '0';
+    g_FM_ATCmd[i++] = f % 10 + '0';
+    g_FM_ATCmd[i++] = '\r';
+    g_FM_ATCmd[i++] = '\n';
+    g_FM_ATCmd[i++] = '\0';
 }
 
 void SysTick_Handler(void)
