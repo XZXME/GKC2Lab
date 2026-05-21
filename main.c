@@ -29,13 +29,24 @@
 #define FREQUENCY_MIN 300
 #define FREQUENCY_MAX 4000
 
+#define PULSE_WIDTH_SHORT_MS     100
+#define PULSE_WIDTH_LONG_MS      300
+#define PULSE_WIDTH_TOLERANCE_MS  20
+
+#define PULSE_SHORT_MIN_MS        (PULSE_WIDTH_SHORT_MS - PULSE_WIDTH_TOLERANCE_MS)
+#define PULSE_SHORT_MAX_MS        (PULSE_WIDTH_SHORT_MS + PULSE_WIDTH_TOLERANCE_MS)
+#define PULSE_LONG_MIN_MS         (PULSE_WIDTH_LONG_MS - PULSE_WIDTH_TOLERANCE_MS)
+#define PULSE_LONG_MAX_MS         (PULSE_WIDTH_LONG_MS + PULSE_WIDTH_TOLERANCE_MS)
+
 extern unsigned int ui_state;
 
 volatile uint32_t g_ui32SysClock;
 volatile uint32_t g_FM_freq = 996;
 volatile char g_FM_ATCmd[30] = "AT+FRE=996\r\n";
 volatile uint32_t g_ui32MeasuredFreq = 0;
-volatile uint32_t g_ui32PulseWidth20ms = 0;
+volatile uint32_t g_ui32RiseCount = 0;      // Timer2A捕获的上升沿时刻
+volatile uint32_t g_ui32FallCount = 0;      // Timer2B捕获的下降沿时刻
+volatile bool g_bMeasurementDone = false;   // 一次测量完成标志
 
 volatile uint8_t g_ui8INTStatus = 0;
 volatile uint32_t g_ui32TPreCount = 0;
@@ -73,6 +84,9 @@ void ui_refresh_home_values(void);
 
 int main(void)
 {
+    uint32_t ui32HighPeriod;
+    float fPulseTime_ms;
+
     DevicesInit();
     while (clock100ms < 3) { }
     TM1638_Init();
@@ -89,9 +103,26 @@ int main(void)
 
     TimerEnable(TIMER0_BASE, TIMER_A);
     TimerEnable(TIMER1_BASE, TIMER_A);
-    TimerEnable(TIMER2_BASE, TIMER_A);
+    TimerEnable(TIMER2_BASE, TIMER_BOTH);
 
     while (1) {
+        if (g_bMeasurementDone) {
+            g_bMeasurementDone = false;
+            if (g_ui32FallCount > g_ui32RiseCount) {
+                ui32HighPeriod = g_ui32FallCount - g_ui32RiseCount;
+            } else {
+                ui32HighPeriod = (0xFFFFFFFF - g_ui32RiseCount) + g_ui32FallCount;
+            }
+            fPulseTime_ms = (float)ui32HighPeriod / (float)g_ui32SysClock * 1000.0f;
+            if (fPulseTime_ms >= PULSE_SHORT_MIN_MS && fPulseTime_ms <= PULSE_SHORT_MAX_MS) {
+                g_FM_freq += 1;
+            } else if (fPulseTime_ms >= PULSE_LONG_MIN_MS && fPulseTime_ms <= PULSE_LONG_MAX_MS) {
+                g_FM_freq -= 1;
+            }
+            make_fm_cmd(g_FM_freq);
+            UARTStringPut(UART4_BASE, g_FM_ATCmd);
+        }
+
         if (g_ui8INTStatus) {
             g_ui8INTStatus = 0;
             g_ui32MeasuredFreq = (g_ui32TCurCount >= g_ui32TPreCount) ?
@@ -154,14 +185,29 @@ void Timer2Init(void)
     SysCtlPeripheralEnable(SYSCTL_PERIPH_TIMER2);
     SysCtlPeripheralEnable(SYSCTL_PERIPH_GPIOM);
     while(!SysCtlPeripheralReady(SYSCTL_PERIPH_GPIOM)) { }
+
     GPIOPinConfigure(GPIO_PM0_T2CCP0);
-    GPIOPinTypeTimer(GPIO_PORTM_BASE, GPIO_PIN_0);
-    GPIOPadConfigSet(GPIO_PORTM_BASE, GPIO_PIN_0, GPIO_STRENGTH_2MA, GPIO_PIN_TYPE_STD_WPU);
-    TimerConfigure(TIMER2_BASE, TIMER_CFG_A_CAP_TIME_UP);
-    TimerControlEvent(TIMER2_BASE, TIMER_A, TIMER_EVENT_BOTH_EDGES);
-    TimerLoadSet(TIMER2_BASE, TIMER_A, 0x0000);
-    TimerIntEnable(TIMER2_BASE, TIMER_CAPA_EVENT);
+    GPIOPinTypeTimer(GPIO_PORTM_BASE, GPIO_PIN_0 | GPIO_PIN_1);
+    GPIOPadConfigSet(GPIO_PORTM_BASE, GPIO_PIN_0 | GPIO_PIN_1,
+                     GPIO_STRENGTH_2MA, GPIO_PIN_TYPE_STD_WPU);
+
+    TimerConfigure(TIMER2_BASE,
+                   TIMER_CFG_SPLIT_PAIR |
+                   TIMER_CFG_A_CAP_TIME_UP |
+                   TIMER_CFG_B_CAP_TIME_UP);
+
+    TimerPrescaleSet(TIMER2_BASE, TIMER_BOTH, 0xFF);
+
+    TimerLoadSet(TIMER2_BASE, TIMER_BOTH, 0xFFFF);
+
+    TimerControlEvent(TIMER2_BASE, TIMER_A, TIMER_EVENT_POS_EDGE);
+    TimerControlEvent(TIMER2_BASE, TIMER_B, TIMER_EVENT_NEG_EDGE);
+
+    TimerIntClear(TIMER2_BASE, TIMER_CAPA_EVENT | TIMER_CAPB_EVENT);
+
+    TimerIntEnable(TIMER2_BASE, TIMER_CAPA_EVENT | TIMER_CAPB_EVENT);
     IntEnable(INT_TIMER2A);
+    IntEnable(INT_TIMER2B);
 }
 
 void SysTickInit(void)
@@ -266,5 +312,15 @@ void TIMER1A_Handler(void)
 void TIMER2A_Handler(void)
 {
     TimerIntClear(TIMER2_BASE, TIMER_CAPA_EVENT);
-    g_ui32PulseWidth20ms = (uint32_t)(TimerValueGet64(TIMER2_BASE) / 400000);
+    g_ui32RiseCount = TimerValueGet(TIMER2_BASE, TIMER_A) +
+                     (TimerPrescaleGet(TIMER2_BASE, TIMER_A) << 16);
+}
+
+void TIMER2B_Handler(void)
+{
+    TimerIntClear(TIMER2_BASE, TIMER_CAPB_EVENT);
+    g_ui32FallCount = TimerValueGet(TIMER2_BASE, TIMER_B) +
+                     (TimerPrescaleGet(TIMER2_BASE, TIMER_B) << 16);
+
+    g_bMeasurementDone = true;
 }
