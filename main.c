@@ -42,7 +42,6 @@ extern unsigned int ui_state;
 
 volatile uint32_t g_ui32SysClock;
 volatile uint32_t g_FM_freq = 996;
-volatile char g_FM_ATCmd[30] = "AT+FRE=996\r\n";
 volatile uint32_t g_ui32MeasuredFreq = 0;
 volatile uint32_t g_ui32RiseCount = 0;      // Timer2A捕获的上升沿时刻
 volatile uint32_t g_ui32FallCount = 0;      // Timer2B捕获的下降沿时刻
@@ -51,6 +50,8 @@ volatile bool g_bMeasurementDone = false;   // 一次测量完成标志
 volatile uint8_t g_ui8INTStatus = 0;
 volatile uint32_t g_ui32TPreCount = 0;
 volatile uint32_t g_ui32TCurCount = 0;
+
+volatile uint8_t ui_key_event = 0;
 
 uint8_t clock100ms = 0;
 uint16_t clock1s = 0, clock2s = 0, clock10s = 0;
@@ -62,7 +63,7 @@ uint8_t digit[8] = {' ', ' ', ' ', ' ', ' ', ' ', ' ', ' '};
 uint8_t pnt = 0x00;
 uint8_t led[8] = {0,0,0,0,0,0,0,0};
 uint8_t key_code = 0;
-volatile uint8_t ui_key_event = 0;   // SysTick only generates key event; UI consumes it in main loop
+char g_FM_ATCmd[30] = "AT+FRE=996\r\n";
 
 void GPIOInit(void);
 void SysTickInit(void);
