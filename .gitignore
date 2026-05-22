@@ -2,6 +2,9 @@
 Listings/
 Objects/
 
+# Scripts
+Scripts/
+
 # Compiler intermediates
 *.o
 *.d
