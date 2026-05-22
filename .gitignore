@@ -5,6 +5,12 @@ Objects/
 # Scripts
 Scripts/
 
+# Docs
+docs/
+
+# vscode config
+.vscode/
+
 # Compiler intermediates
 *.o
 *.d
