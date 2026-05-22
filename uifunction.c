@@ -27,8 +27,8 @@ struct struct_act {
     unsigned char num;
     unsigned char *str[20];
     unsigned char x[20], y[20], inverse[20];
-} a[4];
-struct struct_act *act[4];
+} a[8];
+struct struct_act *act[8];
 
 unsigned int ui_state = 0;
 
@@ -37,6 +37,7 @@ unsigned char tempDisplay[6] = " 00.0";
 unsigned char a0_s0[] = "\xce\xc2\xb6\xc8:";       // 温度:
 unsigned char a0_s1[] = "\xa1\xe6";                 // ℃
 unsigned char a0_s2[] = "\xc9\xe8\xd6\xc3";        // 设置
+unsigned char a0_s3[] = "\xc0\xd6\xc7\xfa";        // 乐曲
 
 unsigned char a1_s0[] = "\xd4\xd8\xc6\xb5:";       // 载频:
 unsigned char a1_s1[] = "0";
@@ -50,22 +51,25 @@ unsigned char a1_s8[] = "\xc8\xb7\xb6\xa8";        // 确定
 unsigned char a2_s0[] = "\xd4\xd8\xc6\xb5\xb3\xac\xb7\xb6\xce\xa7!"; // 载频超范围!
 unsigned char a3_s0[] = "\xd4\xd8\xc6\xb5\xc9\xe8\xd6\xc3\xb3\xc9\xb9\xa6!"; // 载频设置成功!
 
+unsigned char a4_s0[] = "\xc0\xd6\xc7\xfa\xc4\xa3\xca\xbd"; // 乐曲模式
+unsigned char a4_s3[] = "\xbe\xb2\xd2\xf4:";                 // 静音:
+unsigned char musicMuteDisplay[6] = "\xb9\xd8";              // 关
+unsigned char a4_s5[] = "\xb7\xb5\xbb\xd8";                  // 返回
+
 int tempfreq_hundred = 0, tempfreq_ten = 9, tempfreq_one = 9, tempfreq_tenth = 6;
 int freq_hundred = 0, freq_ten = 9, freq_one = 9, freq_tenth = 6;
 
 static void ui_clear_inverse(unsigned int page)
 {
     unsigned int i;
-    if (page >= 4 || act[page] == 0) return;
+    if (page >= 8 || act[page] == 0) return;
     for (i = 0; i < act[page]->num; i++) act[page]->inverse[i] = 0;
 }
 
 static void ui_clear_all_inverse(void)
 {
-    ui_clear_inverse(0);
-    ui_clear_inverse(1);
-    ui_clear_inverse(2);
-    ui_clear_inverse(3);
+    unsigned int i;
+    for (i = 0; i < 8; i++) ui_clear_inverse(i);
 }
 
 static void ui_clear_time_flags(void)
@@ -111,9 +115,19 @@ void ui_refresh_home_values(void)
     }
 }
 
+static void update_music_strings(void)
+{
+    if (g_music_mute) {
+        strcpy((char *)musicMuteDisplay, "\xbf\xaa");            // 开
+    } else {
+        strcpy((char *)musicMuteDisplay, "\xb9\xd8");            // 关
+    }
+}
+
 void display_ui_act(unsigned int i)
 {
     unsigned int j;
+    if (i == 4) update_music_strings();
     clear_screen();
     for (j = 0; j < act[i]->num; j++) {
         display_GB2312_string(act[i]->x[j], (act[i]->y[j]-1)*8+1,
@@ -124,7 +138,7 @@ void display_ui_act(unsigned int i)
 /* 局部刷新单个显示项：用于同一页面内移动反白/修改数字，避免整屏清白闪烁 */
 static void ui_draw_item(unsigned int page, unsigned int idx)
 {
-    if (page >= 4 || act[page] == 0 || idx >= act[page]->num) return;
+    if (page >= 8 || act[page] == 0 || idx >= act[page]->num) return;
     display_GB2312_string(act[page]->x[idx], (act[page]->y[idx]-1)*8+1,
                           act[page]->str[idx], act[page]->inverse[idx]);
 }
@@ -133,7 +147,7 @@ static void ui_draw_item(unsigned int page, unsigned int idx)
 static void ui_select_item(unsigned int page, unsigned int old_idx, unsigned int new_idx, unsigned int new_state)
 {
     ui_clear_time_flags();
-    if (page >= 4 || act[page] == 0) return;
+    if (page >= 8 || act[page] == 0) return;
 
     if (old_idx < act[page]->num) {
         act[page]->inverse[old_idx] = 0;
@@ -182,49 +196,79 @@ static void ui_goto(unsigned int new_state)
             display_ui_act(0);
             ui_refresh_home_values();
             break;
+
         case 1:
             act[0]->inverse[3] = 1;
             ui_state = 1;
             display_ui_act(0);
             break;
+
+        case 2:
+            act[0]->inverse[4] = 1;
+            ui_state = 2;
+            display_ui_act(0);
+            break;
+
         case 101:
             act[1]->inverse[1] = 1;
             ui_state = 101;
             display_ui_act(1);
             break;
+
         case 102:
             act[1]->inverse[2] = 1;
             ui_state = 102;
             display_ui_act(1);
             break;
+
         case 103:
             act[1]->inverse[3] = 1;
             ui_state = 103;
             display_ui_act(1);
             break;
+
         case 105:
             act[1]->inverse[5] = 1;
             ui_state = 105;
             display_ui_act(1);
             break;
+
         case 107:
             act[1]->inverse[7] = 1;
             ui_state = 107;
             display_ui_act(1);
             break;
+
         case 108:
             act[1]->inverse[8] = 1;
             ui_state = 108;
             display_ui_act(1);
             break;
+
         case 200:
             ui_state = 200;
             display_ui_act(2);
             break;
+
         case 300:
             ui_state = 300;
             display_ui_act(3);
             break;
+
+        case 400:
+            update_music_strings();
+            act[4]->inverse[2] = 1;   // 默认选中“静音”当前值
+            ui_state = 400;
+            display_ui_act(4);
+            break;
+
+        case 401:
+            update_music_strings();
+            act[4]->inverse[3] = 1;   // 选中“返回”
+            ui_state = 401;
+            display_ui_act(4);
+            break;
+
         default:
             ui_state = 0;
             display_ui_act(0);
@@ -257,7 +301,7 @@ void initial_act(void)
     ui_key_event = KEY_NONE;
     ui_clear_time_flags();
 
-    for (i = 0; i < 4; i++) {
+    for (i = 0; i < 8; i++) {
         act[i] = 0;
         a[i].num = 0;
         for (j = 0; j < 20; j++) {
@@ -268,11 +312,12 @@ void initial_act(void)
         }
     }
 
-    a[0].num = 4;
-    a[0].str[0]=a0_s0;      a[0].x[0]=1; a[0].y[0]=1;  a[0].inverse[0]=0;
+    a[0].num = 5;
+    a[0].str[0]=a0_s0;       a[0].x[0]=1; a[0].y[0]=1;  a[0].inverse[0]=0;
     a[0].str[1]=tempDisplay; a[0].x[1]=1; a[0].y[1]=7;  a[0].inverse[1]=0;
-    a[0].str[2]=a0_s1;      a[0].x[2]=1; a[0].y[2]=12; a[0].inverse[2]=0;
-    a[0].str[3]=a0_s2;      a[0].x[3]=7; a[0].y[3]=7;  a[0].inverse[3]=0;
+    a[0].str[2]=a0_s1;       a[0].x[2]=1; a[0].y[2]=12; a[0].inverse[2]=0;
+    a[0].str[3]=a0_s3;       a[0].x[3]=7; a[0].y[3]=1;  a[0].inverse[3]=0;
+    a[0].str[4]=a0_s2;       a[0].x[4]=7; a[0].y[4]=10; a[0].inverse[4]=0;
     act[0] = &a[0];
 
     a[1].num = 9;
@@ -287,8 +332,26 @@ void initial_act(void)
     a[1].str[8]=a1_s8; a[1].x[8]=7; a[1].y[8]=13; a[1].inverse[8]=0;
     act[1] = &a[1];
 
-    a[2].num=1; a[2].str[0]=a2_s0; a[2].x[0]=4; a[2].y[0]=3; a[2].inverse[0]=0; act[2]=&a[2];
-    a[3].num=1; a[3].str[0]=a3_s0; a[3].x[0]=4; a[3].y[0]=3; a[3].inverse[0]=0; act[3]=&a[3];
+    a[2].num=1;
+    a[2].str[0]=a2_s0; a[2].x[0]=4; a[2].y[0]=3; a[2].inverse[0]=0;
+    act[2]=&a[2];
+
+    a[3].num=1;
+    a[3].str[0]=a3_s0; a[3].x[0]=4; a[3].y[0]=3; a[3].inverse[0]=0;
+    act[3]=&a[3];
+
+    /*
+     * 接收端乐曲页：
+     * 不再设置速度项。
+     * 只保留：乐曲模式 / 静音 / 返回。
+     */
+    update_music_strings();
+    a[4].num=4;
+    a[4].str[0]=a4_s0;             a[4].x[0]=1; a[4].y[0]=4;  a[4].inverse[0]=0;
+    a[4].str[1]=a4_s3;             a[4].x[1]=3; a[4].y[1]=1;  a[4].inverse[1]=0;
+    a[4].str[2]=musicMuteDisplay;  a[4].x[2]=3; a[4].y[2]=8;  a[4].inverse[2]=0;
+    a[4].str[3]=a4_s5;             a[4].x[3]=7; a[4].y[3]=6;  a[4].inverse[3]=0;
+    act[4]=&a[4];
 
     load_committed_freq_to_temp();
 }
@@ -304,10 +367,23 @@ void ui_state_proc(unsigned int state)
             if (ev != KEY_NONE) ui_enter_home_select(3, 1);
             break;
 
-        case 1:
+        case 1:     // 首页选中 乐曲
+            if (ev == KEY_ENTER) {
+                MusicModeEnter();
+                ui_goto(400);
+            } else if (ev == KEY_UP || ev == KEY_DOWN) {
+                ui_select_item(0, 3, 4, 2);
+            } else if (NOKEY_clock10s_flag) {
+                ui_goto(0);
+            }
+            break;
+
+        case 2:     // 首页选中 设置
             if (ev == KEY_ENTER) {
                 load_committed_freq_to_temp();
                 ui_goto(101);
+            } else if (ev == KEY_UP || ev == KEY_DOWN) {
+                ui_select_item(0, 4, 3, 1);
             } else if (NOKEY_clock10s_flag) {
                 ui_goto(0);
             }
@@ -356,8 +432,10 @@ void ui_state_proc(unsigned int state)
             else if (ev == KEY_ENTER) {
                 f = tempfreq_hundred*1000 + tempfreq_ten*100 + tempfreq_one*10 + tempfreq_tenth;
                 if (f >= 880 && f <= 1080) {
-                    freq_hundred=tempfreq_hundred; freq_ten=tempfreq_ten;
-                    freq_one=tempfreq_one; freq_tenth=tempfreq_tenth;
+                    freq_hundred=tempfreq_hundred;
+                    freq_ten=tempfreq_ten;
+                    freq_one=tempfreq_one;
+                    freq_tenth=tempfreq_tenth;
                     g_FM_freq = (uint32_t)f;
                     make_fm_cmd(g_FM_freq);
                     UARTStringPut(UART4_BASE, g_FM_ATCmd);
@@ -374,6 +452,25 @@ void ui_state_proc(unsigned int state)
 
         case 300:
             if (NOKEY_clock5s_flag || NOKEY_clock10s_flag) ui_goto(0);
+            break;
+
+        case 400:   // 乐曲页：接收端本地静音/取消静音
+            if      (ev == KEY_UP)   ui_select_item(4, 2, 3, 401);
+            else if (ev == KEY_DOWN) ui_select_item(4, 2, 3, 401);
+            else if (ev == KEY_ENTER || ev == KEY_INC || ev == KEY_DEC) {
+                MusicMuteToggle();
+                update_music_strings();
+                ui_draw_item(4, 2);
+            }
+            break;
+
+        case 401:   // 乐曲页：返回首页，停止接收端蜂鸣器复刻输出
+            if      (ev == KEY_UP)   ui_select_item(4, 3, 2, 400);
+            else if (ev == KEY_DOWN) ui_select_item(4, 3, 2, 400);
+            else if (ev == KEY_ENTER) {
+                MusicModeExit();
+                ui_goto(0);
+            }
             break;
 
         default:

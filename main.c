@@ -1,6 +1,8 @@
 //*****************************************************************************
 // receive.c
-// 基本功能接收端：PL4测频，频率->温度解码显示；UART4设置FM载频。
+// 接收端：保留基础功能；PL4在基础模式下作为T0CCP0测频并解码温度；
+//         在乐曲模式下改作GPIO双沿中断输入，复刻FM音频整形方波到PF3蜂鸣器。
+//         基础功能和乐曲功能复用同一个整形信号输入口PL4，由当前UI模式决定PL4功能。
 //*****************************************************************************
 #include <stdint.h>
 #include <stdbool.h>
@@ -29,6 +31,10 @@
 #define FREQUENCY_MIN 300
 #define FREQUENCY_MAX 4000
 
+#define MUSIC_SPEED_SLOW   0
+#define MUSIC_SPEED_NORMAL 1
+#define MUSIC_SPEED_FAST   2
+
 #define PULSE_WIDTH_SHORT_MS     100
 #define PULSE_WIDTH_LONG_MS      300
 #define PULSE_WIDTH_TOLERANCE_MS  20
@@ -53,6 +59,10 @@ volatile uint32_t g_ui32TCurCount = 0;
 
 volatile uint8_t ui_key_event = 0;
 
+volatile uint8_t g_music_mode = 0;                   // 0:基础模式 1:乐曲模式
+volatile uint8_t g_music_speed = MUSIC_SPEED_NORMAL; // 与发射端界面保持一致；接收端不改变实际传输速度
+volatile uint8_t g_music_mute = 0;                   // 0:复刻到PF3 1:本地静音
+
 uint8_t clock100ms = 0;
 uint16_t clock1s = 0, clock2s = 0, clock10s = 0;
 uint8_t clock100ms_flag = 0, clock1s_flag = 0;
@@ -63,6 +73,7 @@ uint8_t digit[8] = {' ', ' ', ' ', ' ', ' ', ' ', ' ', ' '};
 uint8_t pnt = 0x00;
 uint8_t led[8] = {0,0,0,0,0,0,0,0};
 uint8_t key_code = 0;
+
 char g_FM_ATCmd[30] = "AT+FRE=996\r\n";
 
 void GPIOInit(void);
@@ -70,6 +81,15 @@ void SysTickInit(void);
 void Timer0Init(void);
 void Timer1Init(void);
 void Timer2Init(void);
+void ReceiveSignalInputBasicInit(void);
+void ReceiveSignalInputMusicInit(void);
+void MusicReceiveInit(void);
+void MusicModeEnter(void);
+void MusicModeExit(void);
+void MusicSpeedNext(void);
+void MusicSpeedPrev(void);
+void MusicMuteToggle(void);
+void GPIOL_Handler(void);
 void UART4Init(void);
 void DevicesInit(void);
 void UARTStringPut(uint32_t ui32Base, const char *cMessage);
@@ -86,7 +106,7 @@ void make_fm_cmd(uint32_t f);
 
 int main(void)
 {
-    uint32_t ui32HighPeriod;
+    uint32_t ui32LowPeriod;
     float fPulseTime_ms;
 
     DevicesInit();
@@ -103,7 +123,7 @@ int main(void)
     UARTStringPut(UART4_BASE, "AT+VOL=15\r\n");
     SysCtlDelay(200 * (g_ui32SysClock / 3000));
 
-    TimerEnable(TIMER0_BASE, TIMER_A);
+    // Timer0已在ReceiveSignalInputBasicInit中启用；Timer1负责每秒读取一次计数值。
     TimerEnable(TIMER1_BASE, TIMER_A);
     TimerEnable(TIMER2_BASE, TIMER_BOTH);
 
@@ -111,21 +131,24 @@ int main(void)
         if (g_bMeasurementDone) {
             g_bMeasurementDone = false;
             if (g_ui32FallCount > g_ui32RiseCount) {
-                ui32HighPeriod = g_ui32FallCount - g_ui32RiseCount;
+                ui32LowPeriod = g_ui32RiseCount - g_ui32FallCount;
             } else {
-                ui32HighPeriod = (0xFFFFFFFF - g_ui32RiseCount) + g_ui32FallCount;
+                ui32LowPeriod = (0xFFFFFFFF - g_ui32FallCount) + g_ui32RiseCount;
             }
-            fPulseTime_ms = (float)ui32HighPeriod / (float)g_ui32SysClock * 1000.0f;
+
+            fPulseTime_ms = (float)ui32LowPeriod / (float)g_ui32SysClock * 1000.0f;
+
             if (fPulseTime_ms >= PULSE_SHORT_MIN_MS && fPulseTime_ms <= PULSE_SHORT_MAX_MS) {
-                g_FM_freq += 1;
-            } else if (fPulseTime_ms >= PULSE_LONG_MIN_MS && fPulseTime_ms <= PULSE_LONG_MAX_MS) {
                 g_FM_freq -= 1;
+            } else if (fPulseTime_ms >= PULSE_LONG_MIN_MS && fPulseTime_ms <= PULSE_LONG_MAX_MS) {
+                g_FM_freq += 1;
             }
+
             make_fm_cmd(g_FM_freq);
             UARTStringPut(UART4_BASE, g_FM_ATCmd);
         }
 
-        if (g_ui8INTStatus) {
+        if (g_ui8INTStatus && !g_music_mode) {
             g_ui8INTStatus = 0;
             g_ui32MeasuredFreq = (g_ui32TCurCount >= g_ui32TPreCount) ?
                 (g_ui32TCurCount - g_ui32TPreCount) :
@@ -140,6 +163,10 @@ int main(void)
                 digit[4] = 'E'; digit[5] = 'R'; digit[6] = 'R'; digit[7] = ' ';
             }
             ui_refresh_home_values();
+        }
+
+        if (g_ui8INTStatus && g_music_mode) {
+            g_ui8INTStatus = 0;
         }
 
         if (clock1s_flag) {
@@ -166,11 +193,45 @@ void Timer0Init(void)
     SysCtlPeripheralEnable(SYSCTL_PERIPH_TIMER0);
     SysCtlPeripheralEnable(SYSCTL_PERIPH_GPIOL);
     while(!SysCtlPeripheralReady(SYSCTL_PERIPH_GPIOL)) { }
+
+    TimerDisable(TIMER0_BASE, TIMER_A);
+    TimerConfigure(TIMER0_BASE, TIMER_CFG_SPLIT_PAIR | TIMER_CFG_A_CAP_COUNT_UP);
+    TimerControlEvent(TIMER0_BASE, TIMER_A, TIMER_EVENT_POS_EDGE);
+}
+
+//********************************************************************************************
+// 函数功能：基础模式下，PL4复用为T0CCP0输入，由Timer0A对整形后的基础功能频率信号计数。
+//********************************************************************************************
+void ReceiveSignalInputBasicInit(void)
+{
+    GPIOIntDisable(GPIO_PORTL_BASE, GPIO_INT_PIN_4);
+    GPIOIntClear(GPIO_PORTL_BASE, GPIO_INT_PIN_4);
+
     GPIOPinConfigure(GPIO_PL4_T0CCP0);
     GPIOPinTypeTimer(GPIO_PORTL_BASE, GPIO_PIN_4);
     GPIOPadConfigSet(GPIO_PORTL_BASE, GPIO_PIN_4, GPIO_STRENGTH_2MA, GPIO_PIN_TYPE_STD_WPU);
-    TimerConfigure(TIMER0_BASE, TIMER_CFG_SPLIT_PAIR | TIMER_CFG_A_CAP_COUNT_UP);
-    TimerControlEvent(TIMER0_BASE, TIMER_A, TIMER_EVENT_POS_EDGE);
+
+    g_ui32TPreCount = 0;
+    g_ui32TCurCount = 0;
+    g_ui8INTStatus = 0;
+    TimerEnable(TIMER0_BASE, TIMER_A);
+}
+
+//********************************************************************************************
+// 函数功能：乐曲模式下，PL4改作普通GPIO输入，开启双沿中断；
+//           中断中把PL4电平复刻到PF3，实现异地乐曲播放。
+//********************************************************************************************
+void ReceiveSignalInputMusicInit(void)
+{
+    TimerDisable(TIMER0_BASE, TIMER_A);
+    g_ui8INTStatus = 0;
+
+    GPIOPinTypeGPIOInput(GPIO_PORTL_BASE, GPIO_PIN_4);
+    GPIOPadConfigSet(GPIO_PORTL_BASE, GPIO_PIN_4, GPIO_STRENGTH_2MA, GPIO_PIN_TYPE_STD_WPU);
+    GPIOIntTypeSet(GPIO_PORTL_BASE, GPIO_PIN_4, GPIO_BOTH_EDGES);
+    GPIOIntClear(GPIO_PORTL_BASE, GPIO_INT_PIN_4);
+    GPIOIntEnable(GPIO_PORTL_BASE, GPIO_INT_PIN_4);
+    IntEnable(INT_GPIOL);
 }
 
 void Timer1Init(void)
@@ -212,6 +273,79 @@ void Timer2Init(void)
     IntEnable(INT_TIMER2B);
 }
 
+//********************************************************************************************
+// 函数功能：初始化异地乐曲播放的输出端。
+//           PF3连接底板无源蜂鸣器；输入端PL4由当前模式动态切换。
+//********************************************************************************************
+void MusicReceiveInit(void)
+{
+    SysCtlPeripheralEnable(SYSCTL_PERIPH_GPIOF);
+    while(!SysCtlPeripheralReady(SYSCTL_PERIPH_GPIOF)) { }
+    GPIOPinTypeGPIOOutput(GPIO_PORTF_BASE, GPIO_PIN_3);
+    GPIOPadConfigSet(GPIO_PORTF_BASE, GPIO_PIN_3, GPIO_STRENGTH_2MA, GPIO_PIN_TYPE_STD);
+    GPIOPinWrite(GPIO_PORTF_BASE, GPIO_PIN_3, 0);
+}
+
+void MusicModeEnter(void)
+{
+    g_music_mode = 1;
+    GPIOPinWrite(GPIO_PORTF_BASE, GPIO_PIN_3, 0);
+    ReceiveSignalInputMusicInit();
+}
+
+void MusicModeExit(void)
+{
+    g_music_mode = 0;
+    GPIOPinWrite(GPIO_PORTF_BASE, GPIO_PIN_3, 0);
+    ReceiveSignalInputBasicInit();
+}
+
+void MusicSpeedNext(void)
+{
+    if (g_music_speed == MUSIC_SPEED_SLOW) {
+        g_music_speed = MUSIC_SPEED_NORMAL;
+    } else if (g_music_speed == MUSIC_SPEED_NORMAL) {
+        g_music_speed = MUSIC_SPEED_FAST;
+    } else {
+        g_music_speed = MUSIC_SPEED_SLOW;
+    }
+}
+
+void MusicSpeedPrev(void)
+{
+    if (g_music_speed == MUSIC_SPEED_FAST) {
+        g_music_speed = MUSIC_SPEED_NORMAL;
+    } else if (g_music_speed == MUSIC_SPEED_NORMAL) {
+        g_music_speed = MUSIC_SPEED_SLOW;
+    } else {
+        g_music_speed = MUSIC_SPEED_FAST;
+    }
+}
+
+void MusicMuteToggle(void)
+{
+    g_music_mute = !g_music_mute;
+    if (g_music_mute) {
+        GPIOPinWrite(GPIO_PORTF_BASE, GPIO_PIN_3, 0);
+    }
+}
+
+void GPIOL_Handler(void)
+{
+    uint32_t status = GPIOIntStatus(GPIO_PORTL_BASE, true);
+    GPIOIntClear(GPIO_PORTL_BASE, status);
+
+    // 只有乐曲模式才把PL4当作GPIO双沿中断输入；基础模式下PL4属于Timer0捕获/计数。
+    if ((status & GPIO_INT_PIN_4) == GPIO_INT_PIN_4) {
+        if (g_music_mode && !g_music_mute) {
+            GPIOPinWrite(GPIO_PORTF_BASE, GPIO_PIN_3,
+                         GPIOPinRead(GPIO_PORTL_BASE, GPIO_PIN_4) ? GPIO_PIN_3 : 0);
+        } else {
+            GPIOPinWrite(GPIO_PORTF_BASE, GPIO_PIN_3, 0);
+        }
+    }
+}
+
 void SysTickInit(void)
 {
     SysTickPeriodSet(g_ui32SysClock / SYSTICK_FREQUENCY);
@@ -247,10 +381,13 @@ void DevicesInit(void)
     Timer0Init();
     Timer1Init();
     Timer2Init();
+    MusicReceiveInit();
+    ReceiveSignalInputBasicInit();
     UART4Init();
     SysTickInit();
     IntMasterEnable();
-    IntPrioritySet(INT_TIMER1A, 0x00);
+    IntPrioritySet(INT_GPIOL, 0x00);
+    IntPrioritySet(INT_TIMER1A, 0x20);
     IntPrioritySet(FAULT_SYSTICK, 0xe0);
 }
 
@@ -327,6 +464,10 @@ void SysTick_Handler(void)
 void TIMER1A_Handler(void)
 {
     TimerIntClear(TIMER1_BASE, TIMER_TIMA_TIMEOUT);
+
+    // 基础模式下，PL4作为T0CCP0计数输入；乐曲模式下，PL4已切换为GPIO中断输入，
+    // 因此不再读取Timer0计数，避免把乐曲方波误当作基础功能测频结果。
+    if (!g_music_mode) {
     g_ui32TPreCount = g_ui32TCurCount;
     g_ui32TCurCount = TimerValueGet(TIMER0_BASE, TIMER_A);
     g_ui8INTStatus = 1;
