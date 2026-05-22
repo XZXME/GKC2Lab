@@ -471,6 +471,7 @@ void TIMER1A_Handler(void)
     g_ui32TPreCount = g_ui32TCurCount;
     g_ui32TCurCount = TimerValueGet(TIMER0_BASE, TIMER_A);
     g_ui8INTStatus = 1;
+    }
 }
 
 void TIMER2A_Handler(void)

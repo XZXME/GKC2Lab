@@ -23,6 +23,12 @@ extern char g_FM_ATCmd[30];
 extern void make_fm_cmd(uint32_t f);
 extern void UARTStringPut(uint32_t ui32Base, const char *cMessage);
 
+extern volatile uint8_t g_music_mode;
+extern volatile uint8_t g_music_mute;
+void MusicModeEnter(void);
+void MusicModeExit(void);
+void MusicMuteToggle(void);
+
 struct struct_act {
     unsigned char num;
     unsigned char *str[20];
