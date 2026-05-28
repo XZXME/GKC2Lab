@@ -35,8 +35,8 @@
 #define MUSIC_SPEED_NORMAL 1
 #define MUSIC_SPEED_FAST   2
 
-#define PULSE_WIDTH_SHORT_MS     100
-#define PULSE_WIDTH_LONG_MS      300
+#define PULSE_WIDTH_SHORT_MS     30
+#define PULSE_WIDTH_LONG_MS      100
 #define PULSE_WIDTH_TOLERANCE_MS  20
 
 #define PULSE_SHORT_MIN_MS        (PULSE_WIDTH_SHORT_MS - PULSE_WIDTH_TOLERANCE_MS)
@@ -106,7 +106,7 @@ void make_fm_cmd(uint32_t f);
 
 int main(void)
 {
-    uint32_t ui32LowPeriod;
+    uint32_t ui32HighPeriod;
     float fPulseTime_ms;
 
     DevicesInit();
@@ -131,12 +131,12 @@ int main(void)
         if (g_bMeasurementDone) {
             g_bMeasurementDone = false;
             if (g_ui32FallCount > g_ui32RiseCount) {
-                ui32LowPeriod = g_ui32RiseCount - g_ui32FallCount;
+                ui32HighPeriod = g_ui32FallCount - g_ui32RiseCount;
             } else {
-                ui32LowPeriod = (0xFFFFFFFF - g_ui32FallCount) + g_ui32RiseCount;
+                ui32HighPeriod = (0xFFFFFFFF - g_ui32RiseCount) + g_ui32FallCount;
             }
 
-            fPulseTime_ms = (float)ui32LowPeriod / (float)g_ui32SysClock * 1000.0f;
+            fPulseTime_ms = (float)ui32HighPeriod / (float)g_ui32SysClock * 1000.0f;
 
             if (fPulseTime_ms >= PULSE_SHORT_MIN_MS && fPulseTime_ms <= PULSE_SHORT_MAX_MS) {
                 g_FM_freq -= 1;
@@ -250,6 +250,7 @@ void Timer2Init(void)
     while(!SysCtlPeripheralReady(SYSCTL_PERIPH_GPIOM)) { }
 
     GPIOPinConfigure(GPIO_PM0_T2CCP0);
+    GPIOPinConfigure(GPIO_PM1_T2CCP1);
     GPIOPinTypeTimer(GPIO_PORTM_BASE, GPIO_PIN_0 | GPIO_PIN_1);
     GPIOPadConfigSet(GPIO_PORTM_BASE, GPIO_PIN_0 | GPIO_PIN_1,
                      GPIO_STRENGTH_2MA, GPIO_PIN_TYPE_STD_WPU);
@@ -388,6 +389,8 @@ void DevicesInit(void)
     IntMasterEnable();
     IntPrioritySet(INT_GPIOL, 0x00);
     IntPrioritySet(INT_TIMER1A, 0x20);
+    IntPrioritySet(INT_TIMER2A, 0x40);   // 可根据实际需要调整
+    IntPrioritySet(INT_TIMER2B, 0x40);
     IntPrioritySet(FAULT_SYSTICK, 0xe0);
 }
 
