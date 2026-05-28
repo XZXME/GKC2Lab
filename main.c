@@ -31,6 +31,9 @@
 #define FREQUENCY_MIN 300
 #define FREQUENCY_MAX 4000
 
+#define FM_FREQUENCY_MIN 880
+#define FM_FREQUENCY_MAX 1080
+
 #define MUSIC_SPEED_SLOW   0
 #define MUSIC_SPEED_NORMAL 1
 #define MUSIC_SPEED_FAST   2
@@ -138,9 +141,11 @@ int main(void)
 
             fPulseTime_ms = (float)ui32HighPeriod / (float)g_ui32SysClock * 1000.0f;
 
-            if (fPulseTime_ms >= PULSE_SHORT_MIN_MS && fPulseTime_ms <= PULSE_SHORT_MAX_MS) {
+            if (fPulseTime_ms >= PULSE_SHORT_MIN_MS && fPulseTime_ms <= PULSE_SHORT_MAX_MS 
+                                                    && g_FM_freq > FM_FREQUENCY_MIN) {
                 g_FM_freq -= 1;
-            } else if (fPulseTime_ms >= PULSE_LONG_MIN_MS && fPulseTime_ms <= PULSE_LONG_MAX_MS) {
+            } else if (fPulseTime_ms >= PULSE_LONG_MIN_MS && fPulseTime_ms <= PULSE_LONG_MAX_MS 
+                                                          && g_FM_freq < FM_FREQUENCY_MAX) {
                 g_FM_freq += 1;
             }
 
@@ -180,6 +185,8 @@ int main(void)
 
 void GPIOInit(void)
 {
+    SysCtlPeripheralEnable(SYSCTL_PERIPH_GPIOA);
+    while(!SysCtlPeripheralReady(SYSCTL_PERIPH_GPIOA)) { }
     SysCtlPeripheralEnable(SYSCTL_PERIPH_GPIOK);
     while(!SysCtlPeripheralReady(SYSCTL_PERIPH_GPIOK)) { }
     SysCtlPeripheralEnable(SYSCTL_PERIPH_GPIOM);
@@ -246,13 +253,12 @@ void Timer1Init(void)
 void Timer2Init(void)
 {
     SysCtlPeripheralEnable(SYSCTL_PERIPH_TIMER2);
-    SysCtlPeripheralEnable(SYSCTL_PERIPH_GPIOM);
-    while(!SysCtlPeripheralReady(SYSCTL_PERIPH_GPIOM)) { }
 
-    GPIOPinConfigure(GPIO_PM0_T2CCP0);
-    GPIOPinConfigure(GPIO_PM1_T2CCP1);
-    GPIOPinTypeTimer(GPIO_PORTM_BASE, GPIO_PIN_0 | GPIO_PIN_1);
-    GPIOPadConfigSet(GPIO_PORTM_BASE, GPIO_PIN_0 | GPIO_PIN_1,
+
+    GPIOPinConfigure(GPIO_PA4_T2CCP0);
+    GPIOPinConfigure(GPIO_PA5_T2CCP1);
+    GPIOPinTypeTimer(GPIO_PORTA_BASE, GPIO_PIN_4 | GPIO_PIN_5);
+    GPIOPadConfigSet(GPIO_PORTA_BASE, GPIO_PIN_4 | GPIO_PIN_5,
                      GPIO_STRENGTH_2MA, GPIO_PIN_TYPE_STD_WPU);
 
     TimerConfigure(TIMER2_BASE,
@@ -382,16 +388,16 @@ void DevicesInit(void)
     Timer0Init();
     Timer1Init();
     Timer2Init();
-    MusicReceiveInit();
-    ReceiveSignalInputBasicInit();
     UART4Init();
     SysTickInit();
     IntMasterEnable();
+    MusicReceiveInit();
+    ReceiveSignalInputBasicInit();
     IntPrioritySet(INT_GPIOL, 0x00);
     IntPrioritySet(INT_TIMER1A, 0x20);
-    IntPrioritySet(INT_TIMER2A, 0x40);   // 可根据实际需要调整
+    IntPrioritySet(INT_TIMER2A, 0x40);
     IntPrioritySet(INT_TIMER2B, 0x40);
-    IntPrioritySet(FAULT_SYSTICK, 0xe0);
+    IntPrioritySet(FAULT_SYSTICK, 0x80);
 }
 
 static void UIKeyEventScan(void)
