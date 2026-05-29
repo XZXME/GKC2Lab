@@ -103,6 +103,17 @@ static void load_committed_freq_to_temp(void)
     update_freq_strings();
 }
 
+// 从g_FM_freq同步到freq_*变量（hundred/ten/one/tenth）
+static void sync_g_FM_freq_to_freq_vars(void)
+{
+    uint32_t f = g_FM_freq; // f是xxx.xMHz的10倍值（如996表示99.6MHz）
+    // 分解频率各位：百位(0-1)、十位(0-9)、个位(0-9)、十分位(0-9)
+    freq_hundred = (f / 1000) % 10;
+    freq_ten     = (f / 100) % 10;
+    freq_one     = (f / 10) % 10;
+    freq_tenth   = f % 10;
+}
+
 void ui_refresh_home_values(void)
 {
     uint32_t f = g_ui32MeasuredFreq;
@@ -359,6 +370,8 @@ void initial_act(void)
     a[4].str[3]=a4_s5;             a[4].x[3]=7; a[4].y[3]=6;  a[4].inverse[3]=0;
     act[4]=&a[4];
 
+    // 新增：先同步g_FM_freq到freq_*，再加载到tempfreq_*
+    sync_g_FM_freq_to_freq_vars();
     load_committed_freq_to_temp();
 }
 
@@ -386,6 +399,9 @@ void ui_state_proc(unsigned int state)
 
         case 2:     // 首页选中 设置
             if (ev == KEY_ENTER) {
+								// 新增：先同步红外修改的g_FM_freq到freq_*
+								sync_g_FM_freq_to_freq_vars();
+								// 再加载到临时变量，保证界面显示最新值
                 load_committed_freq_to_temp();
                 ui_goto(101);
             } else if (ev == KEY_UP || ev == KEY_DOWN) {
