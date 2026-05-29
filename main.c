@@ -144,13 +144,16 @@ int main(void)
             if (fPulseTime_ms >= PULSE_SHORT_MIN_MS && fPulseTime_ms <= PULSE_SHORT_MAX_MS 
                                                     && g_FM_freq > FM_FREQUENCY_MIN) {
                 g_FM_freq -= 1;
+                make_fm_cmd(g_FM_freq);
+                UARTStringPut(UART4_BASE, g_FM_ATCmd);
             } else if (fPulseTime_ms >= PULSE_LONG_MIN_MS && fPulseTime_ms <= PULSE_LONG_MAX_MS 
                                                           && g_FM_freq < FM_FREQUENCY_MAX) {
                 g_FM_freq += 1;
+                make_fm_cmd(g_FM_freq);
+                UARTStringPut(UART4_BASE, g_FM_ATCmd);
             }
 
-            make_fm_cmd(g_FM_freq);
-            UARTStringPut(UART4_BASE, g_FM_ATCmd);
+            
         }
 
         if (g_ui8INTStatus && !g_music_mode) {
