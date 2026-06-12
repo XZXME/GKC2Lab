@@ -11,6 +11,11 @@ docs/
 # vscode config
 .vscode/
 
+# Libraries and headers
+driverlib/
+inc/
+RTE/
+
 # Compiler intermediates
 *.o
 *.d
